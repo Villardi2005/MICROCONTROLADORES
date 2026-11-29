@@ -393,6 +393,49 @@ def ativar_terminal(id_terminal):
     finally:
         conexao.close()
 
+@app.route("/api/alertas", methods=["POST"])
+def receber_alerta():
+    dados = request.get_json()
+
+    id_terminal = dados["id_terminal"]
+    tipo = dados["tipo"]
+
+    conexao = conectar()
+
+    conexao.execute("""
+        INSERT INTO alertas (id_terminal, tipo, data_hora)
+        VALUES (:terminal, :tipo, :data)
+    """, {
+        "terminal": id_terminal,
+        "tipo": tipo,
+        "data": data_atual()
+    })
+
+    conexao.commit()
+    conexao.close()
+
+    return "Alerta registrado"
+
+@app.route("/api/alertas", methods=["GET"])
+def listar_alertas():
+    conexao = conectar()
+
+    alertas = conexao.execute("SELECT * FROM alertas").fetchall()
+
+    lista = []
+
+    for alerta in alertas:
+        lista.append({
+            "id": alerta["id"],
+            "id_terminal": alerta["id_terminal"],
+            "tipo": alerta["tipo"],
+            "data_hora": alerta["data_hora"]
+        })
+
+    conexao.close()
+
+    return jsonify(lista)
+
 
 if __name__ == "__main__":
     app.run(

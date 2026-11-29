@@ -46,6 +46,17 @@ def criar_tabelas():
             )
         """)
 
+        # Tabela para guardar os alertas de seguranca
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS alertas (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id_terminal TEXT NOT NULL,
+                tipo TEXT NOT NULL,
+                data_hora TEXT NOT NULL
+            )
+        """)
+
+
         # Atualiza bancos antigos sem apagar transacoes
         colunas = {
             coluna["name"]
