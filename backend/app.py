@@ -283,6 +283,117 @@ def dashboard():
 def arquivos_dashboard(arquivo):
     return send_from_directory("../dashboard", arquivo)
 
+
+# Cadastrar um novo terminal
+@app.route("/api/terminais", methods=["POST"])
+def cadastrar_terminal():
+    dados = request.get_json(silent=True)
+
+    if not isinstance(dados, dict):
+        return jsonify({"erro": "Dados invalidos"}), 400
+
+    id_terminal = dados.get("id_terminal")
+    nome = dados.get("nome")
+
+    if not isinstance(id_terminal, str) or not id_terminal.strip():
+        return jsonify({"erro": "ID invalido"}), 400
+
+    if not isinstance(nome, str) or not nome.strip():
+        return jsonify({"erro": "Nome invalido"}), 400
+
+    conexao = conectar()
+
+    try:
+        terminal = conexao.execute(
+            "SELECT * FROM terminais WHERE id_terminal = ?",
+            (id_terminal,)
+        ).fetchone()
+
+        if terminal is not None:
+            return jsonify({"erro": "Terminal ja cadastrado"}), 409
+
+        conexao.execute("""
+            INSERT INTO terminais (id_terminal, nome, ativo)
+            VALUES (?, ?, 1)
+        """, (id_terminal, nome))
+
+        conexao.commit()
+
+        return jsonify({"mensagem": "Terminal cadastrado"}), 201
+
+    finally:
+        conexao.close()
+
+
+# Listar todos os terminais
+@app.route("/api/terminais", methods=["GET"])
+def listar_terminais():
+    conexao = conectar()
+
+    try:
+        terminais = conexao.execute(
+            "SELECT * FROM terminais ORDER BY id_terminal"
+        ).fetchall()
+
+        lista = []
+
+        for terminal in terminais:
+            lista.append({
+                "id_terminal": terminal["id_terminal"],
+                "nome": terminal["nome"],
+                "ativo": bool(terminal["ativo"])
+            })
+
+        return jsonify(lista)
+
+    finally:
+        conexao.close()
+
+
+# Bloquear um terminal
+@app.route("/api/terminais/<id_terminal>/bloquear", methods=["PUT"])
+def bloquear_terminal(id_terminal):
+    conexao = conectar()
+
+    try:
+        cursor = conexao.execute(
+            "UPDATE terminais SET ativo = 0 WHERE id_terminal = ?",
+            (id_terminal,)
+        )
+
+        conexao.commit()
+
+        if cursor.rowcount == 0:
+            return jsonify({"erro": "Terminal nao encontrado"}), 404
+
+        return jsonify({"mensagem": "Terminal bloqueado"})
+
+    finally:
+        conexao.close()
+
+
+# Reativar um terminal
+@app.route("/api/terminais/<id_terminal>/ativar", methods=["PUT"])
+def ativar_terminal(id_terminal):
+    conexao = conectar()
+
+    try:
+        cursor = conexao.execute(
+            "UPDATE terminais SET ativo = 1 WHERE id_terminal = ?",
+            (id_terminal,)
+        )
+
+        conexao.commit()
+
+        if cursor.rowcount == 0:
+            return jsonify({"erro": "Terminal nao encontrado"}), 404
+
+        return jsonify({"mensagem": "Terminal ativado"})
+
+    finally:
+        conexao.close()
+
+
 if __name__ == "__main__":
     app.run(
         host="0.0.0.0",
