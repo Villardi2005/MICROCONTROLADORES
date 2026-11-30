@@ -436,6 +436,18 @@ def listar_alertas():
 
     return jsonify(lista)
 
+def bloquear_por_violacao(id_terminal):
+    conexao = conectar()
+
+    conexao.execute("""
+        UPDATE terminais
+        SET ativo = 0
+        WHERE id_terminal = :terminal
+    """, {"terminal": id_terminal})
+
+    conexao.commit()
+    conexao.close()
+
 
 if __name__ == "__main__":
     app.run(
