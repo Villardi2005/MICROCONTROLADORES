@@ -1,26 +1,29 @@
+
 # Maquininha Segura — Projeto de Microcontroladores
 
 ## 1. Sobre o projeto
 
-Este projeto está sendo desenvolvido para a disciplina de Microcontroladores da PUC-Rio, com base em um desafio proposto em parceria com a Stone.
+Projeto desenvolvido para a disciplina de Microcontroladores da PUC-Rio, com base em um desafio proposto em parceria com a Stone.
 
-O objetivo é desenvolver uma maquininha de pagamentos simulados que, além de realizar transações, possua mecanismos de segurança para proteger os dados do cliente e identificar tentativas de violação do dispositivo.
+O objetivo é simular uma maquininha de pagamentos com validação de transações e mecanismos de segurança para detectar violações e impedir o uso de terminais comprometidos.
 
-O sistema é dividido em diferentes partes, incluindo firmware do Arduino, backend, banco de dados e dashboard.
+O projeto é dividido em firmware para Arduino, backend em Python, banco de dados SQLite e dashboard.
 
-Este README documenta principalmente o desenvolvimento do backend e do banco de dados.
+Este README documenta principalmente o backend, os testes realizados e a integração simulada com o módulo de segurança.
 
 ## 2. Tecnologias utilizadas
 
-- **Python:** linguagem utilizada no backend.
-- **Flask:** criação da API de pagamentos.
-- **SQLite:** armazenamento dos cartões, terminais e transações.
-- **Werkzeug:** armazenamento seguro dos hashes dos PINs.
-- **Requests:** comunicação HTTP entre a simulação e o servidor.
-- **PySerial:** biblioteca prevista para a comunicação serial com o Arduino.
+- **Python:** implementação do backend e da central de segurança.
+- **Flask:** criação da API de pagamentos, terminais e alertas.
+- **SQLite:** armazenamento de cartões, terminais, transações e alertas.
+- **Werkzeug:** verificação dos PINs por meio de hashes.
+- **Cryptography:** autenticação e descriptografia de mensagens AES-GCM.
+- **Requests:** comunicação HTTP na simulação de pagamentos.
+- **PySerial:** comunicação serial com o Arduino.
+- **Arduino/C++:** firmware do módulo de segurança.
 - **GitHub:** versionamento e compartilhamento do código.
 
-## 3. Estrutura do backend
+## 3. Estrutura do projeto
 
 ```text
 MICROCONTROLADORES/
@@ -28,112 +31,140 @@ MICROCONTROLADORES/
 │   ├── app.py
 │   ├── banco.py
 │   ├── cadastrar_cartoes.py
+│   ├── central.py
+│   ├── principal.cpp
 │   ├── serial_bridge.py
 │   └── requirements.txt
+├── dashboard/
+│   ├── index.html
+│   ├── script.js
+│   └── style.css
 ├── docs/
 │   └── diagrama_uml.md
 └── README.md
 ```
 
-O banco de dados `maquininha.db` é gerado localmente e não é enviado ao GitHub.
+O banco de dados `maquininha.db` é criado localmente e não é enviado ao GitHub. O arquivo `estado.db`, utilizado pela central de segurança na comunicação serial, também é local.
 
 ## 4. Funcionalidades implementadas
 
-### Cadastro de cartões fictícios
+### Pagamentos e cartões fictícios
 
-O sistema permite cadastrar cartões para simular pagamentos, armazenando:
+O backend permite realizar pagamentos simulados utilizando cartão, PIN e valor da compra.
 
-- Identificador do cartão.
-- Saldo disponível.
-- Estado do cartão (ativo ou inativo).
-- Hash do PIN.
+O sistema verifica:
 
-### API de pagamentos
-
-A API recebe as informações de uma compra e verifica:
-
-1. Se o terminal está cadastrado e autorizado.
+1. Se o terminal está cadastrado e ativo.
 2. Se o cartão existe e está ativo.
 3. Se o PIN informado está correto.
-4. Se o cartão possui saldo suficiente.
+4. Se existe saldo suficiente.
 
-Quando todas as verificações são aprovadas, o valor da compra é descontado do saldo e a transação é registrada.
+Quando todas as verificações são aprovadas, o valor é descontado do saldo e a transação é registrada.
 
-Caso contrário, a compra é recusada e o motivo é registrado no banco.
-
-### Autorização dos terminais
-
-O sistema possui uma tabela de terminais cadastrados.
-
-Um terminal desconhecido ou desativado não pode realizar pagamentos.
+Caso contrário, a compra é recusada e o motivo é armazenado no banco.
 
 ### Histórico e resumo
 
-O backend permite consultar as transações realizadas, incluindo compras aprovadas e recusadas.
+O sistema permite consultar as transações realizadas, incluindo pagamentos aprovados e recusados.
 
-Também disponibiliza um resumo com a quantidade de transações, aprovações, recusas e o valor total aprovado.
+Também disponibiliza um resumo das operações e arquivos de dashboard para visualização das informações.
 
-## 5. Como executar o projeto
+### Meta 2 — Gerenciamento de terminais
 
-### Acessar a pasta do backend
+Foram implementadas funcionalidades para cadastrar, listar, bloquear e ativar terminais.
+
+Cada terminal possui:
+
+- Identificador.
+- Nome.
+- Estado de funcionamento (ativo ou bloqueado).
+
+Terminais bloqueados não podem realizar pagamentos.
+
+### Meta 2 — Registro de alertas
+
+Foi implementado um sistema para receber e armazenar alertas de segurança.
+
+Cada alerta registra:
+
+- Identificador do terminal.
+- Tipo de violação.
+- Data e horário do evento.
+
+Os alertas podem ser consultados por meio da API.
+
+O recebimento de alertas comuns pela API é separado da autenticação criptográfica realizada pela central de segurança.
+
+### Meta 2 — Bloqueio automático por violação
+
+O backend foi integrado ao módulo de segurança desenvolvido pelo grupo.
+
+Quando a central identifica uma mensagem autenticada de violação, o sistema registra o alerta e bloqueia automaticamente o terminal correspondente.
+
+Os demais terminais continuam funcionando normalmente.
+
+### Meta 2 — Integração com módulo de segurança
+
+O arquivo `central.py` realiza a verificação das mensagens criptografadas.
+
+A central utiliza AES-GCM para autenticar as mensagens e possui mecanismos para rejeitar mensagens adulteradas ou repetidas.
+
+A integração foi testada em simulação, sem necessidade de Arduino físico.
+
+## 5. Como executar o backend
+
+### Acessar a pasta
 
 ```bash
 cd backend
 ```
 
-### Criar o ambiente virtual
+### Criar e ativar o ambiente virtual
 
 ```bash
 python -m venv .venv
-```
-
-Ativar o ambiente no Linux ou Codespaces:
-
-```bash
 source .venv/bin/activate
 ```
 
 ### Instalar as dependências
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-### Criar o banco de dados
+### Preparar o banco de dados
 
 ```bash
 python banco.py
 ```
 
-### Cadastrar o cartão de teste
+### Cadastrar cartões de teste
 
 ```bash
 python cadastrar_cartoes.py
 ```
 
-O cartão utilizado nos testes possui:
+Os cartões utilizados são fictícios e servem apenas para demonstração.
 
-- ID: `123456`
-- PIN: `1234`
-- Saldo inicial: R$ 100,00
-
-Esses dados são exclusivamente fictícios e utilizados para demonstração.
-
-### Cadastrar um terminal autorizado
-
-```bash
-python -c "from banco import conectar; c=conectar(); c.execute('INSERT OR IGNORE INTO terminais (id_terminal, nome, ativo) VALUES (?, ?, ?)', ('TERMINAL001', 'Maquininha Principal', 1)); c.commit(); c.close()"
-```
-
-### Iniciar o servidor Flask
+### Iniciar o servidor
 
 ```bash
 python app.py
 ```
 
-O servidor estará disponível, por padrão, em:
+O servidor estará disponível em:
 
 `http://127.0.0.1:5000`
+
+### Cadastrar um terminal
+
+Com o Flask funcionando, execute:
+
+```bash
+curl -X POST http://127.0.0.1:5000/api/terminais \
+-H "Content-Type: application/json" \
+-d '{"id_terminal":"TERMINAL001","nome":"Maquininha Principal"}'
+```
 
 ## 6. Endpoints da API
 
@@ -142,55 +173,107 @@ O servidor estará disponível, por padrão, em:
 | GET | `/` | Verificar o funcionamento do servidor |
 | POST | `/api/transacoes` | Processar pagamentos |
 | GET | `/api/transacoes` | Consultar histórico |
-| GET | `/api/resumo` | Consultar resumo das transações |
+| GET | `/api/resumo` | Consultar resumo |
+| POST | `/api/terminais` | Cadastrar terminal |
+| GET | `/api/terminais` | Listar terminais |
+| PUT | `/api/terminais/<id_terminal>/bloquear` | Bloquear terminal |
+| PUT | `/api/terminais/<id_terminal>/ativar` | Ativar terminal |
+| POST | `/api/alertas` | Registrar alerta |
+| GET | `/api/alertas` | Consultar alertas |
+| GET | `/dashboard` | Abrir dashboard |
 
 ### Exemplo de pagamento
 
-Requisição:
-
-```json
-{
-  "id_terminal": "TERMINAL001",
-  "id_cartao": "123456",
-  "pin": "1234",
-  "valor": 10.00
-}
+```bash
+curl -X POST http://127.0.0.1:5000/api/transacoes \
+-H "Content-Type: application/json" \
+-d '{"id_terminal":"TERMINAL001","id_cartao":"123456","pin":"1234","valor":5.00}'
 ```
 
-Exemplo de resposta para uma compra recusada:
+A resposta informa o status, o identificador da transação, o terminal, o cartão e o valor.
 
-```json
-{
-  "id_transacao": 10,
-  "motivo": "Saldo insuficiente",
-  "status": "recusada",
-  "valor": "10.00"
-}
+Em caso de recusa, o motivo aparece no campo `motivo_recusa`.
+
+### Consultar terminais
+
+```bash
+curl http://127.0.0.1:5000/api/terminais
 ```
 
-O identificador da transação varia conforme o histórico do banco.
+### Consultar alertas
 
-## 7. Simulação da comunicação com Arduino
+```bash
+curl http://127.0.0.1:5000/api/alertas
+```
 
-Foi desenvolvido o arquivo `serial_bridge.py`, responsável por receber mensagens de pagamento e encaminhá-las à API Flask.
+### Bloquear um terminal manualmente
 
-Atualmente, a comunicação pode ser testada sem o Arduino físico.
+```bash
+curl -X PUT http://127.0.0.1:5000/api/terminais/TERMINAL001/bloquear
+```
 
-Com o Flask funcionando, execute em outro terminal:
+### Ativar um terminal
+
+```bash
+curl -X PUT http://127.0.0.1:5000/api/terminais/TERMINAL001/ativar
+```
+
+## 7. Simulação da comunicação de pagamentos
+
+Foi desenvolvido o arquivo `serial_bridge.py`, responsável por simular mensagens de pagamento e encaminhá-las à API Flask.
+
+Com o servidor funcionando, execute em outro terminal:
 
 ```bash
 python serial_bridge.py --simular
 ```
 
-Digite uma mensagem JSON contendo o terminal, o cartão, o PIN e o valor da compra.
+O programa permite testar a comunicação entre Python e Flask sem utilizar o Arduino físico.
 
-O programa enviará a solicitação ao servidor e mostrará a resposta.
+Essa simulação de pagamentos é diferente da verificação criptográfica realizada pelo `central.py`.
 
-A integração física com o Arduino será realizada em uma etapa posterior.
+## 8. Central de segurança
 
-## 8. Testes realizados
+O arquivo `central.py` é responsável por verificar as mensagens protegidas pelo módulo de segurança.
 
-Foram realizados testes de:
+A central realiza:
+
+- Autenticação de mensagens com AES-GCM.
+- Verificação de mensagens adulteradas.
+- Proteção contra reenvio de mensagens.
+- Identificação de avisos autenticados de violação.
+- Registro de alertas no banco de dados.
+- Bloqueio automático do terminal violado.
+
+### Teste sem Arduino
+
+Com o ambiente virtual ativado e dentro da pasta `backend`, execute:
+
+```bash
+python central.py TERMINAL001
+```
+
+O programa realiza uma demonstração com mensagens válidas, adulteradas, repetidas e um aviso autenticado de violação.
+
+O terminal informado será bloqueado no banco de dados local durante o teste.
+
+Para testar outro terminal cadastrado, basta alterar seu identificador.
+
+### Comunicação com Arduino
+
+O programa também possui uma opção para comunicação serial:
+
+```bash
+python central.py /dev/ttyACM0 TERMINAL001
+```
+
+A porta `/dev/ttyACM0` é apenas um exemplo.
+
+A comunicação com o Arduino físico ainda precisa ser validada pelo grupo.
+
+## 9. Testes realizados
+
+Durante o desenvolvimento do backend, foram realizados testes de:
 
 - Pagamento aprovado.
 - Pagamento recusado por saldo insuficiente.
@@ -198,43 +281,112 @@ Foram realizados testes de:
 - Cartão inexistente.
 - Terminal autorizado.
 - Terminal desconhecido.
-- Terminal desativado.
-- Consulta ao histórico e ao resumo.
-- Comunicação simulada entre Python e Flask.
+- Terminal bloqueado.
+- Consulta ao histórico de transações.
+- Consulta ao resumo das operações.
+- Comunicação simulada com Flask.
 
-Os testes confirmaram o funcionamento dessas funcionalidades no ambiente de desenvolvimento.
+### Testes da Meta 2
 
-## 9. Segurança e próximas etapas
+Foram realizados testes de:
 
-O backend já utiliza hash para verificar os PINs cadastrados e possui validação de terminais autorizados.
+- Cadastro e listagem de terminais.
+- Ativação e bloqueio de terminais.
+- Recebimento e registro de alertas.
+- Consulta ao histórico de alertas.
+- Rejeição de mensagens adulteradas.
+- Rejeição de mensagens repetidas.
+- Bloqueio automático após violação autenticada.
+- Funcionamento independente dos terminais no backend.
 
-Entretanto, essas funcionalidades ainda não representam todos os mecanismos de segurança previstos para a Maquininha Segura.
+### Teste de bloqueio automático
 
-Entre as funcionalidades previstas para etapas futuras estão:
+Inicialmente, os terminais `TERMINAL001` e `TERMINAL002` foram ativados.
 
-- Registro de eventos de violação.
-- Bloqueio de terminais após detecção de violação.
-- Gerenciamento e renovação de chaves de segurança.
-- Proteção das mensagens contra ataques de reenvio.
-- Integração com os sensores do Arduino.
-- Integração com o dashboard de monitoramento.
+Em seguida, foi executado:
 
-O projeto utiliza dados fictícios e não deve ser utilizado para processar pagamentos reais.
+```bash
+python central.py TERMINAL001
+```
 
-## 10. Diagrama UML
+A central simulou uma violação autenticada e bloqueou automaticamente o `TERMINAL001`.
 
-O diagrama de sequência do projeto está disponível em:
+Após a execução, foi confirmado que:
+
+- `TERMINAL001` estava bloqueado.
+- `TERMINAL002` continuava ativo.
+
+### Teste de transações após violação
+
+Foi realizada uma tentativa de pagamento de R$ 5,00 no `TERMINAL001`.
+
+Resultado:
+
+```json
+{
+  "id_transacao": "TX0017",
+  "id_terminal": "TERMINAL001",
+  "status": "recusada",
+  "motivo_recusa": "terminal_bloqueado",
+  "valor": 5.0
+}
+```
+
+Em seguida, foi realizado um pagamento de R$ 5,00 no `TERMINAL002`.
+
+Resultado:
+
+```json
+{
+  "id_transacao": "TX0018",
+  "id_terminal": "TERMINAL002",
+  "status": "aprovada",
+  "motivo_recusa": null,
+  "saldo_restante": 30.0,
+  "valor": 5.0
+}
+```
+
+Os testes confirmaram que uma violação bloqueia o terminal afetado, mas não impede os demais terminais de realizar pagamentos.
+
+Esses resultados foram obtidos em ambiente simulado, sem dois dispositivos físicos conectados simultaneamente.
+
+## 10. Limitações e próximas etapas
+
+A integração entre a central de segurança e o backend foi implementada e testada em simulação.
+
+Ainda existem algumas etapas pendentes:
+
+- Validar a comunicação com o Arduino físico.
+- Integrar e testar o sensor de violação.
+- Adaptar o controle de estado da central para múltiplos dispositivos simultâneos.
+- Garantir a associação confiável entre cada Arduino e seu identificador.
+- Implementar e validar o gerenciamento e a renovação das chaves de segurança.
+- Validar a reativação segura após uma violação.
+- Reforçar o controle de acesso às rotas administrativas e de alertas.
+
+A chave criptográfica utilizada atualmente é de demonstração.
+
+O projeto utiliza cartões e pagamentos fictícios e não deve ser utilizado para processar pagamentos reais.
+
+## 11. Diagrama UML
+
+A documentação UML do projeto está disponível em:
 
 `docs/diagrama_uml.md`
 
-Ele representa o fluxo de comunicação entre o cliente, o Arduino, o backend Flask e o banco de dados.
+Ela representa os fluxos de comunicação previstos entre os componentes do sistema.
 
-A comunicação física representada no diagrama corresponde à arquitetura planejada, ainda não integrada ao hardware.
+As etapas de integração física ainda dependem de validação com o hardware.
 
-## 11. Situação atual
+## 12. Situação atual
 
 O backend possui as principais funcionalidades de pagamento implementadas e testadas.
 
-A API, o banco de dados, a autorização dos terminais, o histórico de transações e a comunicação simulada estão funcionando.
+A API permite gerenciar cartões, terminais, transações e alertas de segurança.
 
-As próximas etapas envolvem o desenvolvimento dos mecanismos adicionais de segurança e a integração com os demais componentes do projeto.
+A Meta 2 incluiu o gerenciamento de terminais, o registro de violações e o bloqueio automático após mensagens autenticadas pela central.
+
+Os principais testes de software foram realizados com sucesso.
+
+As próximas etapas envolvem a validação com o Arduino físico, os ajustes para múltiplos dispositivos simultâneos e os testes finais de integração do grupo.
