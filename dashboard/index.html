@@ -44,6 +44,7 @@
                 <th>Valor</th>
                 <th>Status</th>
                 <th>Data</th>
+                <th>Comprovante</th>
             </tr>
         </thead>
         <tbody id="tabela_transacoes"></tbody>
@@ -52,11 +53,23 @@
     <h2>Gráfico de vendas</h2>
     <div id="grafico"></div>
 
-    <h2>Monitoramento da maquininha</h2>
-    <p>Estado: aguardando integração com os sensores.</p>
+<h2>Monitoramento da maquininha</h2>
+<div id="terminais"></div>
 
-    <h2>Alertas de segurança</h2>
-    <p>Os alertas serão integrados na Meta 2.</p>
+<h2>Alertas de segurança</h2>
+<div id="alertas"></div>
+
+<p id="ultima_atualizacao"></p>
+
+<div id="comprovante" hidden>
+    <h2>Comprovante de pagamento</h2>
+
+    <pre id="dados_comprovante"></pre>
+
+    <button onclick="window.print()">Imprimir</button>
+
+    <button onclick="fecharComprovante()">Fechar</button>
+</div>
 
     <script src="/dashboard/script.js"></script>
 </body>
