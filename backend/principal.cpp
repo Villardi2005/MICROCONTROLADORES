@@ -4,11 +4,12 @@
 #include <GCM.h>
 #include <Crypto.h>
 
-const uint8_t RAIZ[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+const unsigned char RAIZ[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
 const int BASE_EEPROM = 256;
 const int PINO_TAMPA = -1;
-uint8_t sessao = 0, chave[16];
-uint16_t contador = 0;
+unsigned char sessao = 0;
+unsigned char chave[16];
+unsigned int contador = 0;
 GCM<AES128> cifra;
 
 void iniciar() {
@@ -22,7 +23,7 @@ void iniciar() {
         break;
     }
     if (sessao == 0) return;
-    uint8_t bloco[16] = {'M', 'I', 'C', 'R', 'O', '2', sessao};
+    unsigned char bloco[16] = {'M', 'I', 'C', 'R', 'O', '2', sessao};
     AES128 aes;
     aes.setKey(RAIZ, 16);
     aes.encryptBlock(chave, bloco);
@@ -37,37 +38,42 @@ void apagar() {
     if (EEPROM.read(BASE_EEPROM) != 0) Serial.println("FALHA EEPROM");
 }
 
-void hex(const uint8_t *dados, uint8_t n) {
+void hex(const unsigned char dados[], int tamanho) {
     const char *digitos = "0123456789abcdef";
-    for (uint8_t i = 0; i < n; ++i) {
-        Serial.write(digitos[dados[i] >> 4]);
-        Serial.write(digitos[dados[i] & 15]);
+    for (int i = 0; i < tamanho; ++i) {
+        Serial.write(digitos[dados[i] / 16]);
+        Serial.write(digitos[dados[i] % 16]);
     }
 }
 
-void proteger(char pin[5], uint16_t centavos) {
-    if (sessao == 0 || (centavos != 0 && contador == 65534)) {
+void proteger(char pin[5], unsigned int centavos) {
+    bool violacao = centavos == 0;
+    unsigned int valor_alto = centavos / 256;
+    if (sessao == 0 || valor_alto > 255 || (!violacao && contador == 65534)) {
         clean(pin, 4);
-        if (centavos == 0) apagar();
+        if (violacao) apagar();
         Serial.println("BLOQUEADO");
         return;
     }
     ++contador;
-    uint8_t nonce[12] = {sessao};
-    nonce[10] = contador >> 8;
-    nonce[11] = contador;
-    uint8_t valor[2] = {uint8_t(centavos >> 8), uint8_t(centavos)};
-    uint8_t cifrado[4], tag[16];
+    unsigned char nonce[12] = {sessao};
+    nonce[10] = contador / 256;
+    nonce[11] = contador % 256;
+    unsigned char valor[2];
+    valor[0] = valor_alto;
+    valor[1] = centavos % 256;
+    unsigned char cifrado[4];
+    unsigned char tag[16];
 
     cifra.setKey(chave, 16);
     cifra.setIV(nonce, 12);
     cifra.addAuthData(valor, 2);
-    cifra.encrypt(cifrado, (const uint8_t *)pin, 4);
+    cifra.encrypt(cifrado, (const unsigned char *)pin, 4);
     clean(pin, 4);
     cifra.computeTag(tag, 16);
     cifra.clear();
 
-    if (centavos == 0) apagar();
+    if (violacao) apagar();
     hex(nonce, 12);
     hex(valor, 2);
     hex(cifrado, 4);
@@ -93,8 +99,8 @@ void setup() {
 }
 
 void loop() {
-    if (sessao && PINO_TAMPA >= 0 && digitalRead(PINO_TAMPA) == HIGH) violar();
-    if (!Serial.available()) return;
+    if (sessao != 0 && PINO_TAMPA >= 0 && digitalRead(PINO_TAMPA) == HIGH) violar();
+    if (Serial.available() == 0) return;
     int comando = Serial.read();
     if (comando == 'P') {
         char pin[5] = "1234";
