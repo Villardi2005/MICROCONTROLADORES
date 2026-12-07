@@ -5,12 +5,26 @@ from flask import Flask, jsonify, request, send_from_directory
 from werkzeug.security import check_password_hash
 from decimal import Decimal, InvalidOperation
 from datetime import datetime, timezone
-
+import os
+import secrets
 from banco import conectar, criar_tabelas
 
 app = Flask(__name__)
 criar_tabelas()
 
+import os
+
+def administrador_autorizado():
+    chave_correta = os.environ.get("CHAVE_ADMIN")
+    chave_digitada = request.headers.get("X-Admin-Key")
+
+    if chave_correta is None:
+        return False
+
+    if chave_digitada == chave_correta:
+        return True
+    else:
+        return False
 
 def valor_em_reais(centavos):
     return round(centavos / 100, 2)
@@ -375,23 +389,44 @@ def bloquear_terminal(id_terminal):
 # Reativar um terminal
 @app.route("/api/terminais/<id_terminal>/ativar", methods=["PUT"])
 def ativar_terminal(id_terminal):
+    if not administrador_autorizado():
+        return jsonify({"erro": "Administrador nao autorizado"}), 403
+
     conexao = conectar()
 
     try:
-        cursor = conexao.execute(
-            "UPDATE terminais SET ativo = 1 WHERE id_terminal = ?",
-            (id_terminal,)
+        terminal = conexao.execute(
+            "SELECT ativo FROM terminais WHERE id_terminal = :terminal",
+            {"terminal": id_terminal}
+        ).fetchone()
+
+        if terminal is None:
+            return jsonify({"erro": "Terminal nao encontrado"}), 404
+
+        if terminal["ativo"] == 1:
+            return jsonify({"mensagem": "Terminal ja esta ativo"})
+
+        conexao.execute(
+            "UPDATE terminais SET ativo = 1 WHERE id_terminal = :terminal",
+            {"terminal": id_terminal}
         )
+
+        conexao.execute("""
+            INSERT INTO alertas (id_terminal, tipo, data_hora)
+            VALUES (:terminal, :tipo, :data)
+        """, {
+            "terminal": id_terminal,
+            "tipo": "terminal_recuperado",
+            "data": data_atual()
+        })
 
         conexao.commit()
 
-        if cursor.rowcount == 0:
-            return jsonify({"erro": "Terminal nao encontrado"}), 404
-
-        return jsonify({"mensagem": "Terminal ativado"})
+        return jsonify({"mensagem": "Terminal recuperado com sucesso"})
 
     finally:
         conexao.close()
+
 
 @app.route("/api/alertas", methods=["POST"])
 def receber_alerta():
