@@ -107,6 +107,31 @@ def registrar_violacao(id_terminal):
 
     print("Violacao registrada e terminal bloqueado")
 
+def recuperar_sessao(banco, nova_sessao):
+    ultimo = banco.execute(
+        "SELECT ultimo FROM estado WHERE id = 1"
+    ).fetchone()[0]
+
+    sessao_anterior = ultimo // 65536
+
+    if nova_sessao <= sessao_anterior:
+        return False
+
+    banco.execute("""
+        UPDATE estado
+        SET bloqueado = 0
+        WHERE id = 1
+    """)
+    banco.execute("""
+        UPDATE estado
+        SET ultimo = :ordem
+        WHERE id = 1
+    """, {
+        "ordem": nova_sessao * 65536
+    })
+    banco.commit()
+
+    return True
 
 def demonstrar(id_terminal):
     banco = abrir_banco(":memory:")
