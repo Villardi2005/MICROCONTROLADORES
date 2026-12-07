@@ -455,7 +455,19 @@ def receber_alerta():
 def listar_alertas():
     conexao = conectar()
 
-    alertas = conexao.execute("SELECT * FROM alertas").fetchall()
+    id_terminal = request.args.get("id_terminal")
+
+    if id_terminal:
+        alertas = conexao.execute("""
+            SELECT * FROM alertas
+            WHERE id_terminal = :terminal
+            ORDER BY id DESC
+        """, {"terminal": id_terminal}).fetchall()
+    else:
+        alertas = conexao.execute("""
+            SELECT * FROM alertas
+            ORDER BY id DESC
+        """).fetchall()
 
     lista = []
 
