@@ -1,16 +1,25 @@
+
 <!DOCTYPE html>
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Maquininha Segura</title>
     <link rel="stylesheet" href="/dashboard/style.css">
 </head>
 <body>
 
     <h1>Maquininha Segura</h1>
-    <p>Painel de controle de vendas</p>
+    <p>Painel de controle de vendas e segurança</p>
 
-    <h2>Resumo das vendas</h2>
+    <nav>
+        <a href="#vendas">Vendas</a>
+        <a href="#transacoes">Transações</a>
+        <a href="#monitoramento">Terminais</a>
+        <a href="#seguranca">Segurança</a>
+    </nav>
+
+    <h2 id="vendas">Resumo das vendas</h2>
 
     <div class="indicadores">
         <div class="card">
@@ -34,7 +43,29 @@
         </div>
     </div>
 
-    <h2>Histórico de transações</h2>
+    <h2 id="transacoes">Histórico de transações</h2>
+
+    <div class="filtros">
+
+        <input type="text" id="filtro_terminal_transacao"
+            placeholder="ID do terminal"
+            oninput="carregarTransacoes()">
+
+        <select id="filtro_status"
+            onchange="carregarTransacoes()">
+            <option value="">Todos os status</option>
+            <option value="aprovada">Aprovadas</option>
+            <option value="recusada">Recusadas</option>
+        </select>
+
+        <input type="date" id="filtro_data_transacao"
+            onchange="carregarTransacoes()">
+
+        <button onclick="limparFiltrosTransacoes()">
+            Limpar filtros
+        </button>
+
+    </div>
 
     <table>
         <thead>
@@ -53,24 +84,93 @@
     <h2>Gráfico de vendas</h2>
     <div id="grafico"></div>
 
-<h2>Monitoramento da maquininha</h2>
-<div id="terminais"></div>
+    <h2 id="monitoramento">Monitoramento dos terminais</h2>
 
-<h2>Alertas de segurança</h2>
-<div id="alertas"></div>
+    <p>Consulte o estado das maquininhas cadastradas.</p>
 
-<p id="ultima_atualizacao"></p>
+    <div id="terminais"></div>
 
-<div id="comprovante" hidden>
-    <h2>Comprovante de pagamento</h2>
+    <div id="recuperacao" hidden>
 
-    <pre id="dados_comprovante"></pre>
+        <h3>Recuperação de terminal</h3>
 
-    <button onclick="window.print()">Imprimir</button>
+        <p id="terminal_recuperacao"></p>
 
-    <button onclick="fecharComprovante()">Fechar</button>
-</div>
+        <label for="chave_admin">Chave do administrador:</label>
+
+        <input type="password" id="chave_admin"
+            placeholder="Digite a chave">
+
+        <button id="botao_confirmar"
+            onclick="confirmarRecuperacao()">
+            Confirmar recuperação
+        </button>
+
+        <button onclick="cancelarRecuperacao()">
+            Cancelar
+        </button>
+
+        <p id="mensagem_recuperacao"></p>
+
+    </div>
+
+    <h2 id="seguranca">Histórico de segurança</h2>
+
+    <p>Consulte os alertas e recuperações dos terminais.</p>
+
+    <div class="filtros">
+
+        <input type="text" id="filtro_terminal_alerta"
+            placeholder="ID do terminal"
+            oninput="carregarAlertas()">
+
+        <select id="filtro_tipo_alerta"
+            onchange="carregarAlertas()">
+
+            <option value="">Todas as ocorrências</option>
+            <option value="violacao">Alertas de segurança</option>
+            <option value="terminal_recuperado">
+                Terminais recuperados
+            </option>
+
+        </select>
+
+        <input type="date" id="filtro_data_alerta"
+            onchange="carregarAlertas()">
+
+        <button onclick="limparFiltrosAlertas()">
+            Limpar filtros
+        </button>
+
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Terminal</th>
+                <th>Ocorrência</th>
+                <th>Data e horário</th>
+            </tr>
+        </thead>
+        <tbody id="alertas"></tbody>
+    </table>
+
+    <p id="ultima_atualizacao"></p>
+
+    <div id="comprovante" hidden>
+
+        <h2>Comprovante de pagamento</h2>
+
+        <pre id="dados_comprovante"></pre>
+
+        <button onclick="window.print()">Imprimir</button>
+
+        <button onclick="fecharComprovante()">Fechar</button>
+
+    </div>
 
     <script src="/dashboard/script.js"></script>
+
 </body>
 </html>
