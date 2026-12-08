@@ -1,222 +1,153 @@
-
+import os
+import time
 import sqlite3
-import sys
-
-from cryptography.exceptions import InvalidTag
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+import serial
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from banco import conectar as conectar_banco
-from datetime import datetime, timezone
 
-RAIZ = bytes(range(16))
+PORTA = "COM14"
+BAUD = 115200
+DB = "estado.db"
 
-
-def chave_da_sessao(sessao):
-    bloco = b"MICRO2" + bytes([sessao]) + bytes(9)
-    cifrador = Cipher(algorithms.AES(RAIZ), modes.ECB()).encryptor()
-    return cifrador.update(bloco)
-
-
-def abrir_banco(caminho):
-    banco = sqlite3.connect(caminho)
-    with banco:
-        banco.execute("CREATE TABLE IF NOT EXISTS estado (id INTEGER PRIMARY KEY, ultimo INTEGER, bloqueado INTEGER)")
-        banco.execute("INSERT OR IGNORE INTO estado VALUES (1, 0, 0)")
-    return banco
+RAIZ = bytes.fromhex("0123456789ABCDEFFEDCBA9876543210")
+SENHA_OP = "1234"
+SENHA_SUP = "SUPERVISOR99"
+MAX_ERROS = 5
 
 
-def verificar(banco, linha):
-    pacote = bytes.fromhex(linha)
-
-    if len(pacote) != 34:
-        raise ValueError("Tamanho da mensagem invalido")
-
-    nonce = pacote[:12]
-    valor_bytes = pacote[12:14]
-    protegido = pacote[14:]
-    sessao = nonce[0]
-    contador = nonce[10] * 256 + nonce[11]
-
-    if sessao == 0 or contador == 0 or nonce[1:10] != bytes(9):
-        raise ValueError("Nonce invalido")
-
-    chave = AESGCM(chave_da_sessao(sessao))
-    pin = chave.decrypt(nonce, protegido, valor_bytes)
-
-    if not pin.isdigit():
-        raise ValueError("PIN invalido")
-
-    centavos = valor_bytes[0] * 256 + valor_bytes[1]
-    ordem = sessao * 65536 + contador
-
-    with banco:
-        mudou = banco.execute("""
-            UPDATE estado
-            SET ultimo = :ordem, bloqueado = :bloqueado
-            WHERE id = 1 AND bloqueado = 0 AND ultimo < :ordem
-        """, {
-            "ordem": ordem,
-            "bloqueado": centavos == 0
-        }).rowcount
-
-        if mudou != 1:
-            raise ValueError("Mensagem repetida, atrasada ou terminal bloqueado")
-
-    return centavos
+def montar_nonce(sessao, contador):
+    return sessao.to_bytes(2, "big") + bytes(8) + contador.to_bytes(2, "big")
 
 
-def rejeitar(banco, pacote, erro):
-    try:
-        verificar(banco, pacote.hex())
-    except erro:
-        return
+def abrir_banco():
+    con = sqlite3.connect(DB)
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS estado (
+            id INTEGER PRIMARY KEY,
+            ultimo INT,
+            bloqueado INT,
+            tentativas INT,
+            chave BLOB
+        )
+    """)
+    con.execute("INSERT OR IGNORE INTO estado VALUES (1, 0, 1, 0, NULL)")
+    con.commit()
+    return con
 
-    raise AssertionError("O teste aceitou uma mensagem indevida")
+
+def ler_pendentes(ser, con):
+    while ser.in_waiting > 0:
+        msg = ser.readline().decode(errors="ignore").strip()
+        if msg == "VIOLACAO":
+            con.execute("UPDATE estado SET bloqueado = 1, chave = NULL WHERE id = 1")
+            con.commit()
+            print("[ALERTA] Violacao fisica detectada! Chave descartada.")
 
 
-def registrar_violacao(id_terminal):
-    conexao = conectar_banco()
+def autenticar(con):
+    erros = con.execute("SELECT tentativas FROM estado WHERE id = 1").fetchone()[0]
 
-    terminal = conexao.execute("""
-        SELECT id_terminal FROM terminais
-        WHERE id_terminal = :terminal
-    """, {"terminal": id_terminal}).fetchone()
+    if erros >= MAX_ERROS:
+        print("[ALERTA GRAVE] 5 erros atingidos! Digite a senha de supervisor.")
+        senha = input("Senha supervisor: ").strip()
+        if senha == SENHA_SUP:
+            con.execute("UPDATE estado SET tentativas = 0 WHERE id = 1")
+            con.commit()
+            return True
+        else:
+            print("Senha de supervisor incorreta.")
+            return False
 
-    if terminal is None:
-        conexao.close()
-        print("Terminal nao encontrado")
-        return
-
-    conexao.execute("""
-        INSERT INTO alertas (id_terminal, tipo, data_hora)
-        VALUES (:terminal, :tipo, :data)
-    """, {
-        "terminal": id_terminal,
-        "tipo": "violacao_fisica",
-        "data": datetime.now(timezone.utc).isoformat()
-    })
-
-    conexao.execute("""
-        UPDATE terminais
-        SET ativo = 0
-        WHERE id_terminal = :terminal
-    """, {"terminal": id_terminal})
-
-    conexao.commit()
-    conexao.close()
-
-    print("Violacao registrada e terminal bloqueado")
-
-def recuperar_sessao(banco, nova_sessao):
-    ultimo = banco.execute(
-        "SELECT ultimo FROM estado WHERE id = 1"
-    ).fetchone()[0]
-
-    sessao_anterior = ultimo // 65536
-
-    if nova_sessao <= sessao_anterior:
+    senha = input("Senha operador: ").strip()
+    if senha == SENHA_OP:
+        con.execute("UPDATE estado SET tentativas = 0 WHERE id = 1")
+        con.commit()
+        return True
+    else:
+        erros = erros + 1
+        con.execute("UPDATE estado SET tentativas = ? WHERE id = 1", (erros,))
+        con.commit()
+        print(f"Senha incorreta ({erros}/{MAX_ERROS}).")
         return False
 
-    banco.execute("""
-        UPDATE estado
-        SET bloqueado = 0
-        WHERE id = 1
-    """)
-    banco.execute("""
-        UPDATE estado
-        SET ultimo = :ordem
-        WHERE id = 1
-    """, {
-        "ordem": nova_sessao * 65536
-    })
-    banco.commit()
 
-    return True
+def renovar(ser, con):
+    if not autenticar(con):
+        return
 
-def demonstrar(id_terminal):
-    banco = abrir_banco(":memory:")
+    ler_pendentes(ser, con)
+    ser.reset_input_buffer()
+    ser.write(b"R")
 
-    sessao = 1
-    contador = 1
-    inicio_nonce = bytes([sessao]) + bytes(9)
-    nonce = inicio_nonce + contador.to_bytes(2, "big")
-    chave = AESGCM(chave_da_sessao(sessao))
-    valor_bytes = (15090).to_bytes(2, "big")
-    pin = b"1234"
-    protegido = chave.encrypt(nonce, pin, valor_bytes)
-    pacote = nonce + valor_bytes + protegido
+    resp = ser.readline().decode(errors="ignore").strip()
+    if not resp.startswith("PEDIDO "):
+        print("Recusado:", resp)
+        return
 
-    valor_alterado = (10000).to_bytes(2, "big")
-    pacote_alterado = nonce + valor_alterado + protegido
-    rejeitar(banco, pacote_alterado, InvalidTag)
-    print("Adulteracao rejeitada")
+    prox = int(resp.split()[1])
+    nova = os.urandom(16)
+    pacote = AESGCM(RAIZ).encrypt(montar_nonce(prox, 0), nova, None)
+    ser.write((pacote.hex() + "\n").encode())
 
-    print("Mensagem valida:", verificar(banco, pacote.hex()), "centavos")
-
-    rejeitar(banco, pacote, ValueError)
-    print("Reenvio rejeitado")
-
-    contador += 1
-    nonce = inicio_nonce + contador.to_bytes(2, "big")
-    valor_bytes = bytes(2)
-    protegido = chave.encrypt(nonce, b"0000", valor_bytes)
-    aviso = nonce + valor_bytes + protegido
-
-    resultado = verificar(banco, aviso.hex())
-
-    if resultado == 0:
-        registrar_violacao(id_terminal)
-
-    banco.close()
+    conf = ser.readline().decode(errors="ignore").strip()
+    if conf == "OK":
+        con.execute("UPDATE estado SET bloqueado = 0, chave = ? WHERE id = 1", (nova,))
+        con.commit()
+        print(f"Sessao {prox} ativa.")
+    else:
+        print("Falha:", conf)
 
 
-def conectar(porta, id_terminal):
-    from serial import Serial
-    from time import sleep
+def verificar(linha, con):
+    partes = linha.split()
+    if len(partes) != 4 or partes[0] != "MSG":
+        print("Arduino:", linha)
+        return
 
-    banco = abrir_banco("estado.db")
+    sessao = int(partes[1])
+    contador = int(partes[2])
+    pacote = bytes.fromhex(partes[3])
+
+    dados = con.execute("SELECT ultimo, bloqueado, chave FROM estado WHERE id = 1").fetchone()
+    ultimo = dados[0]
+    bloqueado = dados[1]
+    chave = dados[2]
+
+    ordem = sessao * 65536 + contador
+    if bloqueado == 1 or chave is None or ordem <= ultimo:
+        print("Rejeitado (bloqueado ou replay).")
+        return
 
     try:
-        with Serial(porta, 115200, timeout=2) as arduino:
-            sleep(2)
+        txt = AESGCM(chave).decrypt(montar_nonce(sessao, contador), pacote, None).decode()
+    except Exception:
+        print("Tag GCM invalida.")
+        return
 
-            while True:
-                comando = input("P compra de teste | V violacao | Enter ouvir | S sair: ").upper()
-
-                if comando == "S":
-                    return
-
-                if comando in ("P", "V"):
-                    arduino.write(comando.encode("ascii"))
-
-                linha = arduino.readline(80).decode("ascii", errors="replace").strip()
-
-                if linha in ("", "BLOQUEADO", "FALHA EEPROM"):
-                    print(linha or "Sem mensagem")
-                    continue
-
-                try:
-                    valor = verificar(banco, linha)
-
-                    if valor == 0:
-                        registrar_violacao(id_terminal)
-                    else:
-                        print(f"Mensagem aceita: {valor} centavos")
-
-                except (InvalidTag, ValueError):
-                    print("Mensagem rejeitada")
-
-    finally:
-        banco.close()
+    con.execute("UPDATE estado SET ultimo = ? WHERE id = 1", (ordem,))
+    con.commit()
+    print(f"[OK] Sessao {sessao}, Cont {contador}: {txt}")
 
 
-if __name__ == "__main__":
-    if len(sys.argv) == 2:
-        demonstrar(sys.argv[1])
+con = abrir_banco()
+with serial.Serial(PORTA, BAUD, timeout=3) as ser:
+    time.sleep(2)
+    print("[C] Compra | [V] Violacao | [R] Renovar | [S] Sair")
 
-    elif len(sys.argv) == 3:
-        conectar(sys.argv[1], sys.argv[2])
+    while True:
+        cmd = input("> ").strip().upper()
+        ler_pendentes(ser, con)
 
-    else:
-        print("Uso: python central.py TERMINAL001")
-        print("Ou: python central.py PORTA TERMINAL001")
+        if cmd == "S":
+            break
+        elif cmd == "R":
+            renovar(ser, con)
+        elif cmd == "C" or cmd == "V":
+            ser.reset_input_buffer()
+            ser.write(cmd.encode())
+            resp = ser.readline().decode(errors="ignore").strip()
+            if resp == "VIOLACAO":
+                con.execute("UPDATE estado SET bloqueado = 1, chave = NULL WHERE id = 1")
+                con.commit()
+                print("[ALERTA] Violacao! Chave descartada.")
+            elif resp != "":
+                verificar(resp, con) 
