@@ -24,10 +24,10 @@ const byte PINO_RFID_RST = 6; // RST do RC522 (via conversor de nivel)
 const byte LINHAS = 4;
 const byte COLUNAS = 4;
 char mapaTeclas[LINHAS][COLUNAS] = {
-  {'1', '2', '3', 'A'},
-  {'4', '5', '6', 'B'},
-  {'7', '8', '9', 'C'},
-  {'*', '0', '#', 'D'}
+  {'D', 'C', 'B', 'A'},
+  {'#', '9', '6', '3'},
+  {'0', '8', '5', '2'},
+  {'*', '7', '4', '1'}
 };
 byte pinosLinhas[LINHAS] = {3, 4, 5, 9};
 byte pinosColunas[COLUNAS] = {A0, A1, A2, A3};
