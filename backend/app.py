@@ -12,8 +12,6 @@ from banco import conectar, criar_tabelas
 app = Flask(__name__)
 criar_tabelas()
 
-import os
-
 def administrador_autorizado():
     chave_correta = os.environ.get("CHAVE_ADMIN")
     chave_digitada = request.headers.get("X-Admin-Key")
