@@ -8,7 +8,7 @@ conexao = conectar()
 cursor = conexao.cursor()
 
 cartoes = [
-    ("123456", 10000, 1, "1234"),
+    ("54FC64AC", 10000, 1, "1234"),
     ("654321", 20000, 1, "4321")
 ]
 
